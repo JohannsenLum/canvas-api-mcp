@@ -3,11 +3,13 @@
 
 from __future__ import annotations
 
+from functools import wraps
+
 from fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from ..client import CanvasClient
+from ..client import CanvasClient, CanvasError
 from ..identity import fetch_calendar_feed_url, fetch_identity
 
 READ_ONLY = ToolAnnotations(
@@ -15,10 +17,24 @@ READ_ONLY = ToolAnnotations(
 )
 
 
+def handle_canvas_errors(tool):
+    """Return Canvas failures at the tool boundary, including those from helpers."""
+    @wraps(tool)
+    async def wrapped(*args, **kwargs):
+        try:
+            return await tool(*args, **kwargs)
+        except CanvasError as exc:
+            return {"error": True, "status": exc.status, "message": exc.message, "hint": exc.hint}
+
+    return wrapped
+
+
+@handle_canvas_errors
 async def do_whoami(client: CanvasClient) -> dict:
     return await fetch_identity(client)
 
 
+@handle_canvas_errors
 async def do_get_calendar_feed_url(client: CanvasClient) -> dict:
     return {
         "calendar_feed_url": await fetch_calendar_feed_url(client),
@@ -31,7 +47,8 @@ async def do_get_calendar_feed_url(client: CanvasClient) -> dict:
     }
 
 
-async def do_my_courses(client: CanvasClient, state: str = "active") -> list[dict]:
+@handle_canvas_errors
+async def do_my_courses(client: CanvasClient, state: str = "active") -> list[dict] | dict:
     response = await client.request(
         "GET",
         "courses",
@@ -94,6 +111,6 @@ def register(mcp: FastMCP, get_client) -> None:
     )
     async def my_courses(
         state: str = Field(default="active", description="Enrollment state: active, completed, or invited"),
-    ) -> list[dict]:
+    ) -> list[dict] | dict:
         """List enrolled courses."""
         return await do_my_courses(get_client(), state=state)

@@ -11,13 +11,15 @@ from pydantic import Field
 from ..client import CanvasClient, CanvasError
 from ..extract import UnsupportedFileType, extract_text
 from ..safety import BODY_LIMIT, guard
+from .orientation import handle_canvas_errors
 
 READ_ONLY = dict(
     readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=True
 )
 
 
-async def do_course_content(client: CanvasClient, course_id: int) -> list[dict]:
+@handle_canvas_errors
+async def do_course_content(client: CanvasClient, course_id: int) -> list[dict] | dict:
     response = await client.request(
         "GET",
         f"courses/{course_id}/modules",
@@ -46,9 +48,10 @@ async def do_course_content(client: CanvasClient, course_id: int) -> list[dict]:
     return modules
 
 
+@handle_canvas_errors
 async def do_list_files(
     client: CanvasClient, course_id: int, search: str | None = None
-) -> list[dict]:
+) -> list[dict] | dict:
     params: dict = {"per_page": 100}
     if search:
         params["search_term"] = search
@@ -66,6 +69,7 @@ async def do_list_files(
     ]
 
 
+@handle_canvas_errors
 async def do_get_page(client: CanvasClient, course_id: int, page_url: str) -> dict:
     response = await client.request("GET", f"courses/{course_id}/pages/{page_url}")
     page = response.data or {}
@@ -171,7 +175,7 @@ def register(mcp: FastMCP, get_client) -> None:
     )
     async def course_content(
         course_id: int = Field(description="Course id, from my_courses"),
-    ) -> list[dict]:
+    ) -> list[dict] | dict:
         """Modules and their items."""
         return await do_course_content(get_client(), course_id)
 
@@ -186,7 +190,7 @@ def register(mcp: FastMCP, get_client) -> None:
     async def list_files(
         course_id: int = Field(description="Course id"),
         search: str | None = Field(default=None, description="Filter by filename fragment"),
-    ) -> list[dict]:
+    ) -> list[dict] | dict:
         """Files in a course."""
         return await do_list_files(get_client(), course_id, search=search)
 

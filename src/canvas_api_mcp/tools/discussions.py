@@ -11,6 +11,7 @@ from pydantic import Field
 
 from ..client import CanvasClient, CanvasError
 from ..safety import MESSAGE_LIMIT, guard
+from .orientation import handle_canvas_errors
 
 READ_ONLY = dict(
     readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=True
@@ -47,6 +48,7 @@ def _flatten(
     return out
 
 
+@handle_canvas_errors
 async def do_read_discussion(
     client: CanvasClient, course_id: int, topic_id: int | None = None
 ) -> dict[str, Any]:
