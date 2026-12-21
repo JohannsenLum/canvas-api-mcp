@@ -13,6 +13,7 @@ from pydantic import Field
 
 from ..client import CanvasClient, CanvasError
 from ..safety import BODY_LIMIT, COMMENT_LIMIT, MESSAGE_LIMIT, guard
+from .orientation import handle_canvas_errors
 
 READ_ONLY = dict(
     readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=True
@@ -213,7 +214,8 @@ async def do_whats_due(client: CanvasClient, days: int = 14) -> dict[str, Any]:
     }
 
 
-async def do_my_grades(client: CanvasClient, course_id: int | None = None) -> list[dict]:
+@handle_canvas_errors
+async def do_my_grades(client: CanvasClient, course_id: int | None = None) -> list[dict] | dict:
     response = await client.request(
         "GET",
         "courses",
@@ -241,9 +243,10 @@ async def do_my_grades(client: CanvasClient, course_id: int | None = None) -> li
     return out
 
 
+@handle_canvas_errors
 async def do_list_assignments(
     client: CanvasClient, course_id: int, bucket: str | None = None
-) -> list[dict]:
+) -> list[dict] | dict:
     params: dict[str, Any] = {"include[]": ["submission"], "per_page": 100}
     if bucket:
         params["bucket"] = bucket
@@ -330,6 +333,7 @@ async def do_get_assignment(
     return result
 
 
+@handle_canvas_errors
 async def do_my_submission(
     client: CanvasClient, course_id: int, assignment_id: int
 ) -> dict:
@@ -352,9 +356,10 @@ async def do_my_submission(
     }
 
 
+@handle_canvas_errors
 async def do_course_announcements(
     client: CanvasClient, course_id: int | None = None, days: int = 14
-) -> list[dict]:
+) -> list[dict] | dict:
     start = datetime.now(timezone.utc) - timedelta(days=days)
     params: dict[str, Any] = {
         "start_date": start.date().isoformat(),
@@ -503,7 +508,7 @@ def register(mcp: FastMCP, get_client) -> None:
     )
     async def my_grades(
         course_id: int | None = Field(default=None, description="Limit to one course; omit for all"),
-    ) -> list[dict]:
+    ) -> list[dict] | dict:
         """Current scores per course."""
         return await do_my_grades(get_client(), course_id=course_id)
 
@@ -521,7 +526,7 @@ def register(mcp: FastMCP, get_client) -> None:
             default=None,
             description="One of: past, overdue, undated, ungraded, unsubmitted, upcoming, future",
         ),
-    ) -> list[dict]:
+    ) -> list[dict] | dict:
         """Assignments in a course."""
         return await do_list_assignments(get_client(), course_id, bucket=bucket)
 
@@ -563,7 +568,7 @@ def register(mcp: FastMCP, get_client) -> None:
     async def course_announcements(
         course_id: int | None = Field(default=None, description="Limit to one course; omit for all"),
         days: int = Field(default=14, description="How many days back to look"),
-    ) -> list[dict]:
+    ) -> list[dict] | dict:
         """Recent announcements."""
         return await do_course_announcements(get_client(), course_id=course_id, days=days)
 
